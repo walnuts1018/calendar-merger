@@ -123,7 +123,9 @@ export class EventRenderer {
             top,
             height,
             left: leftOf(entry.event),
-            order: entry.event.domOrder,
+            // 同じ時間帯の予定の並び順は、Google Calendarが割り当てた左端の順にする。
+            // DOM上の順序は、ホバーやフォーカスで要素が再解決されるたびに変わるため、並び順が入れ替わってしまう。
+            order: leftOf(entry.event),
             affected: hiddenBounds.some(
               (hidden) => hidden.top < top + height && top < hidden.top + hidden.height,
             ),
