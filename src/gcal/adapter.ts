@@ -30,6 +30,7 @@ export interface Disposable {
 
 export class GoogleCalendarDomAdapter {
   private calendars: CalendarSnapshot[] = [];
+  private readonly rememberedCalendars = new Map<string, CalendarSnapshot>();
   private readonly calendarControls = new WeakMap<Element, CalendarSnapshot>();
   private readonly calendarToggleElements = new Map<string, HTMLElement>();
   private readonly calendarRowElements = new Map<string, HTMLElement>();
@@ -164,7 +165,23 @@ export class GoogleCalendarDomAdapter {
     }
 
     this.calendars = calendars;
+    for (const calendar of calendars)
+      if (calendar.confidence !== "weak") this.rememberedCalendars.set(calendar.key, calendar);
     return calendars;
+  }
+
+  /**
+   * サイドバーのカレンダー一覧はGoogle Calendarが表示領域付近の行しかDOMに描画しないため、
+   * `listCalendars()`はスクロール位置によって一部のカレンダーしか返さない。
+   * 画面外の行にあたるカレンダーの予定もマージ対象にできるよう、
+   * 過去のスキャンや予定IDから識別できたカレンダーを現在の一覧に加えて返す。
+   */
+  getKnownCalendars(): readonly CalendarSnapshot[] {
+    const current = new Set(this.calendars.map(({ key }) => key));
+    return [
+      ...this.calendars,
+      ...[...this.rememberedCalendars.values()].filter(({ key }) => !current.has(key)),
+    ];
   }
 
   getCalendarToggleElement(calendarKey: string): HTMLElement | null {
@@ -438,7 +455,7 @@ export class GoogleCalendarDomAdapter {
     const eventId = element.getAttribute("data-eventid") ?? element.getAttribute("data-event-id");
     const decodedCalendarId = eventId ? decodeCalendarIdFromEventId(eventId) : null;
     if (eventId && decodedCalendarId) {
-      const known = this.calendars.find(
+      const known = this.getKnownCalendars().find(
         (calendar) =>
           calendar.key === `calendar:${decodedCalendarId}` && calendar.confidence !== "weak",
       );
@@ -446,12 +463,26 @@ export class GoogleCalendarDomAdapter {
         this.eventCalendarRefs.set(element, { eventId, calendarKey: known.key });
         return known;
       }
-      return null;
+      // サイドバーに行が描画されていないカレンダーの予定でも、予定IDに含まれるカレンダーIDは
+      // サイドバーのキーと同じ形式で一意に定まる。判定できないままだとマージ対象から外れるため、
+      // 予定IDから識別したカレンダーとして扱う。
+      const nativeColor = this.eventColor(element);
+      const derived: CalendarSnapshot = {
+        key: `calendar:${decodedCalendarId}`,
+        label: decodedCalendarId,
+        confidence: "strong",
+        ownership: "unknown",
+        visible: true,
+        ...(nativeColor ? { nativeColor } : {}),
+      };
+      this.rememberedCalendars.set(derived.key, derived);
+      this.eventCalendarRefs.set(element, { eventId, calendarKey: derived.key });
+      return derived;
     }
 
     const cached = this.eventCalendarRefs.get(element);
     if (eventId && cached?.eventId === eventId) {
-      const known = this.calendars.find(({ key }) => key === cached.calendarKey);
+      const known = this.getKnownCalendars().find(({ key }) => key === cached.calendarKey);
       if (known && known.confidence !== "weak") return known;
     }
 
@@ -475,7 +506,7 @@ export class GoogleCalendarDomAdapter {
 
     const color = this.eventColor(element);
     if (!color) return null;
-    const colorMatches = this.calendars.filter(
+    const colorMatches = this.getKnownCalendars().filter(
       (calendar) =>
         calendar.confidence !== "weak" &&
         calendar.nativeColor &&

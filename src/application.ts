@@ -48,6 +48,9 @@ export async function mountCalendarMergerApplication(
   let settings = await repository
     .load(calendars.filter(({ confidence }) => confidence !== "weak").map(({ key }) => key))
     .catch(() => createDefaultSettings());
+  const loadedCalendarKeys = new Set(
+    calendars.filter(({ confidence }) => confidence !== "weak").map(({ key }) => key),
+  );
   const renderer = new EventRenderer(viewAdapters);
   const visibility = new NativeCalendarVisibilityController(adapter);
   const solo = new SoloVisibilityTransaction();
@@ -85,7 +88,10 @@ export async function mountCalendarMergerApplication(
         .map(({ key, visible }) => [key, visible]),
     );
   const identitySignature = () =>
-    calendars.map(({ key, confidence }) => `${key}:${confidence}`).join("\u0000");
+    adapter
+      .getKnownCalendars()
+      .map(({ key, confidence }) => `${key}:${confidence}`)
+      .join("\u0000");
   const getPanelSignature = () =>
     JSON.stringify([
       calendars.map(({ key, label, confidence, visible, nativeColor }) => [
@@ -366,7 +372,8 @@ export async function mountCalendarMergerApplication(
     syncCalendarRowControls(actions);
   };
 
-  const renderEvents = () => renderer.render(events, calendars, settings, spotlightKeys);
+  const renderEvents = () =>
+    renderer.render(events, adapter.getKnownCalendars(), settings, spotlightKeys);
 
   const scheduleRender = (refreshPanel: boolean) => {
     if (refreshPanel) renderPanel();
@@ -409,6 +416,31 @@ export async function mountCalendarMergerApplication(
     { signal: lifecycle.signal },
   );
 
+  // 初回の設定読み込みはサイドバーに描画済みのカレンダーだけが対象になる。
+  // スクロールで描画されたカレンダーや、予定IDからしか識別できないカレンダーの設定は、
+  // 判明した時点でここから読み込む。
+  const loadPreferencesForNewCalendars = () => {
+    const newlyDiscoveredKeys = adapter
+      .getKnownCalendars()
+      .filter(({ confidence, key }) => confidence !== "weak" && !loadedCalendarKeys.has(key))
+      .map(({ key }) => key);
+    if (newlyDiscoveredKeys.length === 0) return;
+    for (const key of newlyDiscoveredKeys) loadedCalendarKeys.add(key);
+    void repository
+      .loadCalendarSettings(newlyDiscoveredKeys)
+      .then((latestSettings) => {
+        if (lifecycle.signal.aborted) return;
+        for (const key of newlyDiscoveredKeys) {
+          const preferences = latestSettings.calendars[key];
+          if (preferences) settings.calendars[key] = preferences;
+          else delete settings.calendars[key];
+        }
+        renderPanel();
+        scheduleRender(false);
+      })
+      .catch(() => undefined);
+  };
+
   const initializeEvents = () => {
     events.clear();
     for (const entry of adapter.listVisibleEventEntries()) events.set(entry.element, entry.event);
@@ -442,28 +474,7 @@ export async function mountCalendarMergerApplication(
         positionedEvents.has(element),
       );
 
-      if (calendarChanged) {
-        const previousKeys = new Set(safeCalendars().map(({ key }) => key));
-        calendars = adapter.listCalendars();
-        const newlyDiscoveredKeys = calendars
-          .filter(({ confidence, key }) => confidence !== "weak" && !previousKeys.has(key))
-          .map(({ key }) => key);
-        if (newlyDiscoveredKeys.length > 0) {
-          void repository
-            .loadCalendarSettings(newlyDiscoveredKeys)
-            .then((latestSettings) => {
-              if (lifecycle.signal.aborted) return;
-              for (const key of newlyDiscoveredKeys) {
-                const preferences = latestSettings.calendars[key];
-                if (preferences) settings.calendars[key] = preferences;
-                else delete settings.calendars[key];
-              }
-              renderPanel();
-              scheduleRender(false);
-            })
-            .catch(() => undefined);
-        }
-      }
+      if (calendarChanged) calendars = adapter.listCalendars();
       const calendarIdentityChanged = previousIdentity !== identitySignature();
       if (renderAll || calendarIdentityChanged || eventStructureChanged || eventPositionChanged)
         renderer.invalidateGeometry();
@@ -480,12 +491,13 @@ export async function mountCalendarMergerApplication(
           else events.delete(element);
         }
       }
+      loadPreferencesForNewCalendars();
       syncGeometryObservers();
 
       if (calendarChanged) refreshPanelIfChanged();
       if (!renderAll && !calendarIdentityChanged && dirtyEvents.size === 0) return;
       const renderedEvents = new Map(events);
-      const renderedCalendars = [...calendars];
+      const renderedCalendars = [...adapter.getKnownCalendars()];
       const renderedSettings = migrateSettings(settings);
       const renderedSpotlight = new Set(spotlightKeys);
       return () =>
