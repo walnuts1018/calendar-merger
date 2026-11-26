@@ -6,6 +6,8 @@ export interface DayLayoutItem {
   left: number;
   /** 同じ位置・高さの予定の並び順を決める値。Google Calendarが描画した順序を渡す。 */
   order: number;
+  /** 同じ開始時刻の予定のうち、先頭のレーンに置く優先度。小さい値ほど先頭のレーンに置く。 */
+  priority?: number;
   /** 統合で非表示になった予定と時間が重なる、または統合した予定である場合にtrueにする。 */
   affected: boolean;
 }
@@ -42,6 +44,18 @@ function overlapRatioFor(laneWidthPx: number): number {
   return 1 + (overlapWidthRatio - 1) * progress;
 }
 
+/** 長い予定とみなす高さ(px)の下限。1時間の予定が約46pxのため、約2.5時間以上にあたる。 */
+const longEventMinHeightPx = 120;
+
+/** 重なる予定の高さのこの倍数以上の高さを持つ予定を、その予定に対して長い予定とみなす。 */
+const longEventHeightRatio = 3;
+
+/** 長い予定を寄せる帯の、予定1列あたりの幅(px)。縦書きの文字が読める最小限の幅にしている。 */
+const stripLaneWidthPx = 16;
+
+/** 長い予定の帯が日の列の幅に占める割合の上限。短い予定が使える幅を残すために制限する。 */
+const maxStripRatio = 0.35;
+
 /** 左端の割合を同じ位置とみなす許容誤差(%) */
 const leftTolerance = 0.01;
 
@@ -59,12 +73,64 @@ export function layoutDayColumn(
 ): Map<string, DayLayoutPosition> {
   const result = new Map<string, DayLayoutPosition>();
   for (const cluster of overlapClusters(items)) {
+    const { longs, shorts } = splitLongEvents(cluster);
+    if (longs.length > 0 && shorts.length > 0) {
+      for (const [id, position] of layoutWithStrip(longs, shorts, columnWidthPx))
+        result.set(id, position);
+      continue;
+    }
     const positions = cluster.some(({ affected }) => affected)
       ? layoutByLocalDepth(cluster, columnWidthPx)
       : layoutByNativeLefts(cluster);
     for (const [id, position] of positions) result.set(id, position);
   }
   return result;
+}
+
+/**
+ * 長い予定を、その長い予定より十分に短い予定と重なるものとして取り出す。
+ * 長い予定が短い予定と同じレーンを分け合うと、短い予定が必要以上に細くなる。
+ */
+function splitLongEvents(cluster: readonly DayLayoutItem[]): {
+  longs: DayLayoutItem[];
+  shorts: DayLayoutItem[];
+} {
+  const longs = cluster.filter(
+    (item) =>
+      item.height >= longEventMinHeightPx &&
+      cluster.some(
+        (other) =>
+          other !== item &&
+          other.height * longEventHeightRatio <= item.height &&
+          overlaps(item, other),
+      ),
+  );
+  const longIds = new Set(longs.map(({ id }) => id));
+  return { longs, shorts: cluster.filter(({ id }) => !longIds.has(id)) };
+}
+
+/**
+ * 長い予定を右端の細い帯に寄せ、残りの幅に短い予定を配置する。
+ * 長い予定が短い予定と重なっても、短い予定の読みやすさを優先する。
+ */
+function layoutWithStrip(
+  longs: readonly DayLayoutItem[],
+  shorts: readonly DayLayoutItem[],
+  columnWidthPx: number,
+): Map<string, DayLayoutPosition> {
+  const stripPx = Math.min(columnWidthPx * maxStripRatio, maxConcurrency(longs) * stripLaneWidthPx);
+  const stripRatio = stripPx / columnWidthPx;
+  const mainRatio = 1 - stripRatio;
+  const result = new Map<string, DayLayoutPosition>();
+  for (const [id, { left, width }] of layoutByLocalDepth(shorts, columnWidthPx * mainRatio))
+    result.set(id, { left: left * mainRatio, width: width * mainRatio });
+  for (const [id, { left, width }] of layoutByLocalDepth(longs, stripPx))
+    result.set(id, { left: mainRatio * 100 + left * stripRatio, width: width * stripRatio });
+  return result;
+}
+
+function maxConcurrency(items: readonly DayLayoutItem[]): number {
+  return Math.max(1, ...items.map((item) => items.filter((other) => overlaps(item, other)).length));
 }
 
 function overlaps(

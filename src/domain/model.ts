@@ -63,6 +63,8 @@ export interface EventPresentation {
   ownershipFactor: number;
   /** 自分のカレンダーの予定を、重なる他の予定より前面に表示するかどうか */
   bringToFront: boolean;
+  /** 空き時間のブロックを、他の予定の背後に敷く背景として表示するかどうか */
+  freeTime: boolean;
   hiddenByMerge: boolean;
   mergedCalendarColors: string[];
   mergedCount: number;

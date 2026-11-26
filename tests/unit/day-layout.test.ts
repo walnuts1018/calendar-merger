@@ -32,7 +32,7 @@ describe("1日分の予定の配置", () => {
 
   it("長い予定は右隣の短い予定までの距離で幅を決める", () => {
     const layout = layoutDayColumn([
-      item("long", 503, 358, 20),
+      item("long", 503, 100, 20),
       item("a", 503, 22, 26.6667),
       item("b", 503, 22, 51.1111),
       item("c", 503, 22, 75.5556),
@@ -52,19 +52,6 @@ describe("1日分の予定の配置", () => {
     }
   });
 
-  it("長い予定が全体を連鎖させても、同時に重なる予定が少ない時間帯の予定は広く保つ", () => {
-    const layout = layoutDayColumn([
-      item("long", 0, 1000, 0, true),
-      item("a1", 0, 100, 0, true),
-      item("a2", 0, 100, 0, true),
-      item("a3", 0, 100, 0, true),
-      item("b", 500, 100, 0, true),
-    ]);
-    expect(layout.get("a3")?.width).toBeCloseTo(25, 2);
-    expect(layout.get("b")?.left).toBeCloseTo(25, 2);
-    expect(layout.get("b")?.width).toBeCloseTo(75, 2);
-  });
-
   it("レーンが十分に広いときは右隣の予定と重ねない", () => {
     const layout = layoutDayColumn(
       [item("a", 100, 40, 0, true), item("b", 100, 40, 50, true)],
@@ -72,6 +59,27 @@ describe("1日分の予定の配置", () => {
     );
     expect(layout.get("a")?.width).toBeCloseTo(50, 2);
     expect(layout.get("b")?.left).toBeCloseTo(50, 2);
+  });
+
+  it("長い予定は右端の帯に寄せ、短い予定は残りの幅を使う", () => {
+    const layout = layoutDayColumn(
+      [item("long", 0, 400, 50), item("a", 0, 22, 0), item("b", 0, 22, 25), item("c", 100, 22, 0)],
+      100,
+    );
+    const long = layout.get("long");
+    expect(long?.left).toBeGreaterThanOrEqual(60);
+    expect((long?.left ?? 0) + (long?.width ?? 0)).toBeCloseTo(100, 2);
+    for (const id of ["a", "b", "c"]) {
+      const short = layout.get(id);
+      expect((short?.left ?? 0) + (short?.width ?? 0)).toBeLessThanOrEqual(
+        (long?.left ?? 0) + 0.01,
+      );
+    }
+  });
+
+  it("同じくらいの長さの予定は帯に寄せない", () => {
+    const layout = layoutDayColumn([item("a", 0, 200, 0), item("b", 0, 200, 50)], 100);
+    expect(layout.get("b")?.left).toBe(50);
   });
 
   it("統合の影響を受けていないまとまりの左端は変えない", () => {

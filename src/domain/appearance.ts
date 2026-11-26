@@ -1,5 +1,7 @@
 import type { CalendarEvent, CalendarPreferences, EventPresentation, MergeGroup } from "./model";
 
+import { isFreeTimeTitle } from "./merge";
+
 export interface AppearanceInput {
   event: CalendarEvent;
   mergeGroup?: MergeGroup;
@@ -40,6 +42,7 @@ export function composeEventPresentation(input: AppearanceInput): EventPresentat
     spotlightFactor: input.spotlightActive && !highlighted ? dimFactor : 1,
     ownershipFactor: canonical.ownership === "other" ? othersOwnershipFactor : 1,
     bringToFront: canonical.ownership === "mine",
+    freeTime: isFreeTimeTitle(canonical.title),
     hiddenByMerge: Boolean(mergeGroup && mergeGroup.canonical.ref !== event.ref),
     mergedCalendarColors: colors,
     mergedCount: mergeGroup?.members.length ?? 1,

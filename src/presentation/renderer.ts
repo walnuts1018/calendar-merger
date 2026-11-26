@@ -8,7 +8,7 @@ import type { CalendarViewAdapter, MergedGeometry } from "../gcal/view-adapter";
 import type { Settings } from "../storage/settings";
 
 import { composeEventPresentation } from "../domain/appearance";
-import { groupMergeCandidates } from "../domain/merge";
+import { groupMergeCandidates, isFreeTimeTitle } from "../domain/merge";
 import { isPositionedTimedEvent } from "../gcal/view-adapter";
 import { layoutDayColumn } from "./day-layout";
 
@@ -94,8 +94,16 @@ export class EventRenderer {
     );
     const timedColumns = this.timedColumns(events);
     const geometryByRef = new Map(geometryByCanonical);
+    // 空き時間のブロックは、他の予定の背後に全幅で敷く。レーンを占有すると実際の予定が細くなるため、配置から除く。
+    const backgroundRefs = new Set(
+      [...timedColumns.values()]
+        .flat()
+        .filter(({ event }) => !hiddenRefs.has(event.ref) && isFreeTimeTitle(event.title))
+        .map(({ event }) => event.ref),
+    );
+    for (const ref of backgroundRefs) geometryByRef.set(ref, { left: "0%", width: "100%" });
+    const removedRefs = new Set([...hiddenRefs, ...backgroundRefs]);
     for (const column of timedColumns.values()) {
-      if (!column.some(({ event }) => hiddenRefs.has(event.ref))) continue;
       const nativeLefts = new Map(
         column.map(({ element, event }) => [
           event.ref,
@@ -113,9 +121,9 @@ export class EventRenderer {
         top: Number.parseFloat(element.style.top),
         height: Number.parseFloat(element.style.height),
       });
-      const hiddenBounds = column.filter(({ event }) => hiddenRefs.has(event.ref)).map(bounds);
+      const hiddenBounds = column.filter(({ event }) => removedRefs.has(event.ref)).map(bounds);
       const visible = column
-        .filter(({ event }) => !hiddenRefs.has(event.ref))
+        .filter(({ event }) => !removedRefs.has(event.ref))
         .map((entry) => {
           const { top, height } = bounds(entry);
           return {
@@ -123,6 +131,11 @@ export class EventRenderer {
             top,
             height,
             left: leftOf(entry.event),
+            // 自分の予定は、同じ開始時刻の他の予定より先頭のレーンに置き、広い幅で読めるようにする。
+            priority:
+              (groupsByEvent.get(entry.event.ref)?.canonical ?? entry.event).ownership === "mine"
+                ? 0
+                : 1,
             // 同じ時間帯の予定の並び順は、Google Calendarが割り当てた左端の順にする。
             // DOM上の順序は、ホバーやフォーカスで要素が再解決されるたびに変わるため、並び順が入れ替わってしまう。
             order: leftOf(entry.event),
@@ -131,8 +144,23 @@ export class EventRenderer {
             ),
           };
         });
-      for (const [ref, { left, width }] of layoutDayColumn(visible, columnWidth))
+      const elementByRef = new Map(column.map(({ element, event }) => [event.ref, element]));
+      for (const [ref, { left, width }] of layoutDayColumn(visible, columnWidth)) {
+        // ネイティブの配置から変わらない予定は、位置を書き込まずGoogle Calendarの描画のままにする。
+        const element = elementByRef.get(ref);
+        const nativeLeft = nativeLefts.get(ref);
+        const nativeWidth = element ? parsePercent(this.nativeStyle(element, "width")) : null;
+        if (
+          nativeLeft !== null &&
+          nativeLeft !== undefined &&
+          nativeWidth !== null &&
+          Math.abs(nativeLeft - left) < 0.05 &&
+          Math.abs(nativeWidth - width) < 0.05 &&
+          !geometryByRef.has(ref)
+        )
+          continue;
         geometryByRef.set(ref, { left: `${round(left)}%`, width: `${round(width)}%` });
+      }
     }
 
     const affectedRefs = new Set<string>();
@@ -334,6 +362,27 @@ export class EventRenderer {
         this.write(element, property, null, "important"),
       );
     }
+
+    // 空き時間は、カレンダーの色を薄く敷いた点線枠の背景にして、他の予定の背後に置く。
+    // 予定が入っているブロックと見分けられ、重なった実際の予定が隠れないようにする。
+    const free = presentation.freeTime;
+    if (free) {
+      this.write(
+        element,
+        "background-color",
+        `color-mix(in srgb, ${presentation.backgroundColor} 14%, ${this.backdropColor(element)})`,
+        "important",
+      );
+      this.write(element, "color", "#5f6368", "important");
+      this.write(element, "z-index", "1", "important");
+    }
+    this.write(
+      element,
+      "outline",
+      free ? `1px dashed ${presentation.backgroundColor}` : null,
+      "important",
+    );
+    this.write(element, "outline-offset", free ? "-1px" : null, "important");
 
     const stripes =
       presentation.mergedCount > 1 ? stripeGradient(presentation.mergedCalendarColors) : null;
@@ -587,6 +636,6 @@ function round(value: number): number {
 
 /** `calc(26.6667% + 0px)`や`26.6667%`の形式のCSS値から、パーセントの数値を取り出す。 */
 function parsePercent(value: string): number | null {
-  const match = /^(?:calc\(\s*)?(-?\d+(?:\.\d+)?)%(?:\s*\+\s*0px\s*\))?$/u.exec(value.trim());
+  const match = /^(?:calc\(\s*)?(-?\d+(?:\.\d+)?)%(?:\s*[+-]\s*0px\s*\))?$/u.exec(value.trim());
   return match?.[1] === undefined ? null : Number(match[1]);
 }

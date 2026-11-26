@@ -538,6 +538,7 @@ describe("表示合成", () => {
       spotlightFactor: 1,
       ownershipFactor: 1,
       bringToFront: true,
+      freeTime: false,
       hiddenByMerge: true,
       mergedCalendarColors: ["#123456", "#abcdef"],
       mergedCount: 2,
@@ -748,5 +749,22 @@ describe("自分と他人の予定の区別", () => {
     expect(
       composeEventPresentation({ ...base, event: duplicate, mergeGroup }).ownershipFactor,
     ).toBe(1);
+  });
+});
+
+describe("空き時間の表示", () => {
+  it("タイトルが空き時間の予定だけを空き時間として扱う", () => {
+    const freeTime = (title: string) =>
+      composeEventPresentation({
+        event: event({ title }),
+        calendars: new Map(),
+        nativeColors: new Map(),
+        spotlightCalendarKeys: new Set<string>(),
+        spotlightActive: false,
+      }).freeTime;
+    expect(freeTime("空き時間")).toBe(true);
+    expect(freeTime("Free")).toBe(true);
+    expect(freeTime("予定あり")).toBe(false);
+    expect(freeTime("空き時間の調整")).toBe(false);
   });
 });

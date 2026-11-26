@@ -10,6 +10,16 @@ export function normalizeTitle(title: string): string {
   return title.normalize("NFKC").trim().replace(/\s+/gu, " ");
 }
 
+const freeTimeTitles = new Set(["空き時間", "free", "free time", "available"]);
+
+/**
+ * タイトルが空き時間の表示であることを返す。
+ * 空き時間は、予定が入っていないことを示すブロックで、他の予定と同じ重さで並べると実際の予定を細くしてしまう。
+ */
+export function isFreeTimeTitle(title: string): boolean {
+  return freeTimeTitles.has(normalizeTitle(title).toLowerCase());
+}
+
 export function createMergeKey(event: CalendarEvent): string | null {
   const title = normalizeTitle(event.title);
   if (
