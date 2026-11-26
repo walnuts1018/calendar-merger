@@ -1,0 +1,12 @@
+{
+  "browser": {
+    "browserName": "chromium",
+    "launchOptions": {
+      "headless": false,
+      "args": [
+        "--disable-extensions-except=.output/chrome-mv3",
+        "--load-extension=.output/chrome-mv3"
+      ]
+    }
+  }
+}
