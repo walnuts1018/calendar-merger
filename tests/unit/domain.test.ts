@@ -536,6 +536,7 @@ describe("表示合成", () => {
       backgroundColor: "#123456",
       backgroundOpacity: 0.4,
       spotlightFactor: 1,
+      ownershipFactor: 1,
       hiddenByMerge: true,
       mergedCalendarColors: ["#123456", "#abcdef"],
       mergedCount: 2,
@@ -716,5 +717,35 @@ describe("Settings migration", () => {
         second: { id: "second", name: "Second" },
       },
     });
+  });
+});
+
+describe("自分と他人の予定の区別", () => {
+  const base = {
+    calendars: new Map(),
+    nativeColors: new Map(),
+    spotlightCalendarKeys: new Set<string>(),
+    spotlightActive: false,
+  };
+
+  it("自分のカレンダー以外の予定だけを目立たなくする", () => {
+    const mine = composeEventPresentation({ ...base, event: event({ ownership: "mine" }) });
+    const other = composeEventPresentation({ ...base, event: event({ ownership: "other" }) });
+    expect(mine.ownershipFactor).toBe(1);
+    expect(other.ownershipFactor).toBeLessThan(1);
+  });
+
+  it("統合した予定は、自分のカレンダーのコピーを含めば自分の予定として扱う", () => {
+    const canonical = event({ ref: "a", calendarKey: "calendar-a", ownership: "mine" });
+    const duplicate = event({ ref: "b", calendarKey: "calendar-b", ownership: "other" });
+    const mergeGroup = {
+      key: "k",
+      canonical,
+      members: [canonical, duplicate],
+      calendarKeys: ["calendar-a", "calendar-b"],
+    };
+    expect(
+      composeEventPresentation({ ...base, event: duplicate, mergeGroup }).ownershipFactor,
+    ).toBe(1);
   });
 });

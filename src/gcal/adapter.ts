@@ -150,7 +150,7 @@ export class GoogleCalendarDomAdapter {
         key,
         label,
         confidence,
-        ownership: this.calendarOwnershipFor(key, row),
+        ownership: this.calendarOwnershipFor(key, section, row),
         visible: this.isCalendarVisible(control),
         ...(nativeColor ? { nativeColor } : {}),
       };
@@ -470,10 +470,21 @@ export class GoogleCalendarDomAdapter {
     return this.accountEmail ? `calendar:${this.accountEmail}` : null;
   }
 
-  private calendarOwnershipFor(key: string, row: Element): CalendarOwnership {
-    if (key === this.accountCalendarKey()) return "mine";
+  private accountSection: string | null = null;
+
+  /**
+   * サイドバーでアカウント自身のカレンダーと同じ区分(「マイカレンダー」など)にあるカレンダーを、自分のカレンダーとして扱う。
+   * 他人の予定を自分の予定と見分けて表示するために、区分の名前ではなくアカウント自身のカレンダーの区分と比べる。
+   * これにより、サイドバーの表示言語に依存しない。
+   */
+  private calendarOwnershipFor(key: string, section: string, row: Element): CalendarOwnership {
+    if (key === this.accountCalendarKey()) {
+      this.accountSection = section;
+      return "mine";
+    }
     const declared = calendarOwnership(row);
-    return declared === "unknown" ? "other" : declared;
+    if (declared !== "unknown") return declared;
+    return this.accountSection !== null && section === this.accountSection ? "mine" : "other";
   }
 
   private isCalendarVisible(control: Element): boolean {

@@ -310,6 +310,16 @@ export class EventRenderer {
       presentation.spotlightFactor < 1 ? String(presentation.spotlightFactor) : null,
       "important",
     );
+    // 他人の予定は、不透明度ではなく彩度で目立たなくする。
+    // 不透明度を下げると、予定が重なる箇所で下の予定が透けて文字が読みにくくなる。
+    this.write(
+      element,
+      "filter",
+      presentation.ownershipFactor < 1
+        ? `saturate(${presentation.ownershipFactor}) brightness(1.08)`
+        : null,
+      "important",
+    );
     this.write(element, "visibility", presentation.hiddenByMerge ? "hidden" : null, "important");
     this.write(element, "pointer-events", presentation.hiddenByMerge ? "none" : null, "important");
     if (geometry) {

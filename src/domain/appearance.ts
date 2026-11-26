@@ -10,6 +10,9 @@ export interface AppearanceInput {
   dimFactor?: number;
 }
 
+/** 自分のカレンダー以外の予定の彩度の倍率。自分の予定との区別がつき、予定の色の違いも判別できる範囲にしている。 */
+const othersOwnershipFactor = 0.5;
+
 export function normalizeOpacity(value: number): number {
   return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
 }
@@ -35,6 +38,7 @@ export function composeEventPresentation(input: AppearanceInput): EventPresentat
     backgroundColor: calendarColor(canonical.calendarKey, calendars, nativeColors),
     backgroundOpacity: normalizeOpacity(preference?.opacity ?? 1),
     spotlightFactor: input.spotlightActive && !highlighted ? dimFactor : 1,
+    ownershipFactor: canonical.ownership === "mine" ? 1 : othersOwnershipFactor,
     hiddenByMerge: Boolean(mergeGroup && mergeGroup.canonical.ref !== event.ref),
     mergedCalendarColors: colors,
     mergedCount: mergeGroup?.members.length ?? 1,
