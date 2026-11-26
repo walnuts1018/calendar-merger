@@ -13,7 +13,7 @@ export interface AppearanceInput {
 }
 
 /** 自分のカレンダー以外の予定の不透明度。自分の予定と区別がつき、文字が読める範囲にしている。 */
-const othersOwnershipFactor = 0.62;
+const othersOwnershipFactor = 0.4;
 
 export function normalizeOpacity(value: number): number {
   return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
