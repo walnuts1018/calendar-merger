@@ -10,7 +10,7 @@ import type { Settings } from "../storage/settings";
 import { composeEventPresentation } from "../domain/appearance";
 import { groupMergeCandidates } from "../domain/merge";
 import { isPositionedTimedEvent } from "../gcal/view-adapter";
-import { layoutDayColumn } from "./day-layout";
+import { layoutDayColumnWidths } from "./day-layout";
 
 interface OriginalStyle {
   value: string;
@@ -96,18 +96,31 @@ export class EventRenderer {
     const geometryByRef = new Map(geometryByCanonical);
     for (const column of timedColumns.values()) {
       if (!column.some(({ event }) => hiddenRefs.has(event.ref))) continue;
-      const layout = layoutDayColumn(
-        column
-          .filter(({ event }) => !hiddenRefs.has(event.ref))
-          .map(({ element, event }) => ({
-            id: event.ref,
-            top: Number.parseFloat(element.style.top),
-            height: Number.parseFloat(element.style.height),
-            order: event.domOrder,
-          })),
+      const nativeLefts = new Map(
+        column.map(({ element, event }) => [
+          event.ref,
+          parsePercent(this.nativeStyle(element, "left")),
+        ]),
       );
-      for (const [ref, { left, width }] of layout)
+      if ([...nativeLefts.values()].some((left) => left === null)) continue;
+      // 統合した予定は、非表示にしたコピーを含むグループで最も左のコピーの位置に置く。
+      // 代表のコピーの位置のままだと、左側の非表示にしたコピーの分だけ空きができる。
+      const leftOf = (event: CalendarEvent): number => {
+        const members = groupsByEvent.get(event.ref)?.members ?? [event];
+        return Math.min(...members.map(({ ref }) => nativeLefts.get(ref) ?? Infinity));
+      };
+      const visible = column
+        .filter(({ event }) => !hiddenRefs.has(event.ref))
+        .map(({ element, event }) => ({
+          id: event.ref,
+          top: Number.parseFloat(element.style.top),
+          height: Number.parseFloat(element.style.height),
+          left: leftOf(event),
+        }));
+      for (const [ref, width] of layoutDayColumnWidths(visible)) {
+        const left = visible.find(({ id }) => id === ref)?.left ?? 0;
         geometryByRef.set(ref, { left: `${round(left)}%`, width: `${round(width)}%` });
+      }
     }
 
     const affectedRefs = new Set<string>();
@@ -206,6 +219,16 @@ export class EventRenderer {
       else columns.set(cell, [{ element, event }]);
     }
     return columns;
+  }
+
+  /**
+   * Google Calendarが描画した元のインラインスタイルの値を返す。
+   * 描画済みの要素には統合後の位置が上書きされているため、元の値は上書き前に保存したものを使う。
+   */
+  private nativeStyle(element: HTMLElement, property: string): string {
+    const original = this.originals.get(element)?.styles.get(property);
+    const current = element.style.getPropertyValue(property);
+    return original && current === original.applied ? original.value : current;
   }
 
   restoreAll(): void {
@@ -522,4 +545,10 @@ function relativeLuminance(color: ParsedColor): number {
 
 function round(value: number): number {
   return Math.round(value * 10000) / 10000;
+}
+
+/** `calc(26.6667% + 0px)`や`26.6667%`の形式のCSS値から、パーセントの数値を取り出す。 */
+function parsePercent(value: string): number | null {
+  const match = /^(?:calc\(\s*)?(-?\d+(?:\.\d+)?)%(?:\s*\+\s*0px\s*\))?$/u.exec(value.trim());
+  return match?.[1] === undefined ? null : Number(match[1]);
 }

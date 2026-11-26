@@ -1,56 +1,41 @@
 import { describe, expect, it } from "vitest";
 
-import { layoutDayColumn } from "../../src/presentation/day-layout";
+import { layoutDayColumnWidths } from "../../src/presentation/day-layout";
 
-function items(specs: ReadonlyArray<readonly [top: number, height: number, count: number]>) {
-  let order = 0;
-  return specs.flatMap(([top, height, count]) =>
-    Array.from({ length: count }, () => ({ id: `e${order}`, top, height, order: order++ })),
-  );
-}
-
-function round(value: number | undefined): number {
-  return Math.round((value ?? Number.NaN) * 10000) / 10000;
-}
-
-describe("1日分の予定の配置", () => {
-  // 以下の期待値は、Google Calendarの週表示が実際に描画した配置から取得している。
-  it("時刻が連鎖して重なる予定を1つのまとまりとして列に並べる", () => {
-    const layout = layoutDayColumn(
-      items([
-        [599, 46, 2],
-        [623, 46, 4],
-      ]),
+describe("1日分の予定の幅", () => {
+  // 以下の入力と期待値は、Google Calendarの週表示が実際に描画した配置から取得している。
+  it("右に重なる予定がある予定は、その予定までの距離の1.7倍の幅にする", () => {
+    const lefts = [0, 16.6667, 33.3333, 50, 66.6667, 83.3333];
+    const widths = layoutDayColumnWidths(
+      lefts.map((left, index) => ({
+        id: `e${index}`,
+        top: index < 2 ? 599 : 623,
+        height: 46,
+        left,
+      })),
     );
-    const lefts = [...layout.values()].map(({ left }) => round(left));
-    const widths = [...layout.values()].map(({ width }) => round(width));
-    expect(lefts).toEqual([0, 16.6667, 33.3333, 50, 66.6667, 83.3333]);
-    expect(widths).toEqual([28.3333, 28.3333, 28.3333, 28.3333, 28.3333, 16.6667]);
+    const expected = [28.3333, 28.3333, 28.3333, 28.3333, 28.3333, 16.6667];
+    expected.forEach((width, index) => expect(widths.get(`e${index}`)).toBeCloseTo(width, 2));
   });
 
-  it("右の列に重なる予定がなければ右端まで広げる", () => {
-    const layout = layoutDayColumn(
-      items([
-        [815, 46, 2],
-        [815, 22, 9],
-        [839, 22, 1],
-      ]),
-    );
-    const last = layout.get("e11");
-    expect(round(last?.left)).toBe(18.1818);
-    expect(round(last?.width)).toBe(81.8182);
-  });
-
-  it("重ならない予定は別のまとまりとして列全体に配置する", () => {
-    const layout = layoutDayColumn(
-      items([
-        [100, 22, 1],
-        [200, 22, 1],
-      ]),
-    );
-    expect([...layout.values()]).toEqual([
-      { left: 0, width: 100 },
-      { left: 0, width: 100 },
+  it("右に重なる予定がなければ右端まで広げる", () => {
+    const widths = layoutDayColumnWidths([
+      { id: "long", top: 815, height: 46, left: 0 },
+      { id: "short-before", top: 815, height: 22, left: 18.1818 },
+      { id: "after", top: 839, height: 22, left: 18.1818 },
     ]);
+    expect(widths.get("after")).toBeCloseTo(81.8182, 2);
+  });
+
+  it("長い予定は右隣の短い予定までの距離で幅を決める", () => {
+    const widths = layoutDayColumnWidths([
+      { id: "long", top: 503, height: 358, left: 20 },
+      { id: "a", top: 503, height: 22, left: 26.6667 },
+      { id: "b", top: 503, height: 22, left: 51.1111 },
+      { id: "c", top: 503, height: 22, left: 75.5556 },
+    ]);
+    expect(widths.get("long")).toBeCloseTo(11.3333, 2);
+    expect(widths.get("a")).toBeCloseTo(41.5556, 2);
+    expect(widths.get("c")).toBeCloseTo(24.4444, 2);
   });
 });
