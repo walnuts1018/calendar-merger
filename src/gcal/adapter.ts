@@ -466,7 +466,13 @@ export class GoogleCalendarDomAdapter {
       // サイドバーに行が描画されていないカレンダーの予定でも、予定IDに含まれるカレンダーIDは
       // サイドバーのキーと同じ形式で一意に定まる。判定できないままだとマージ対象から外れるため、
       // 予定IDから識別したカレンダーとして扱う。
-      const nativeColor = this.eventColor(element);
+      // 未回答や辞退の予定は枠線のみで背景が白または透明に描画され、カレンダーの色を表さない。
+      // この色をストライプに使うと白や透明の帯が混ざるため、塗りつぶしの色だけを採用する。
+      const chipColor = this.eventColor(element);
+      const nativeColor =
+        chipColor && !/^(?:rgba\(0, 0, 0, 0\)|rgb\(255, 255, 255\)|transparent)$/u.test(chipColor)
+          ? chipColor
+          : undefined;
       const derived: CalendarSnapshot = {
         key: `calendar:${decodedCalendarId}`,
         label: decodedCalendarId,

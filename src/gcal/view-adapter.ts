@@ -499,7 +499,10 @@ function mergedGeometry(
   const ordered = positioned.toSorted((left, right) => left.left - right.left);
   let right = ordered[0]?.left ?? 0;
   for (const measurement of ordered) {
-    if (measurement.left > right + 8) return { safe: false };
+    // Googleのレーン配置では、同じ予定のコピー同士の間に別の予定が並ぶことがある。
+    // 連続した矩形にまとめると間の予定に重なるため、代表の予定は元の位置のまま残し、
+    // 他のコピーだけを非表示にする。
+    if (measurement.left > right + 8) return { safe: true };
     right = Math.max(right, measurement.left + measurement.width);
   }
   const firstLeft = ordered[0]?.left;
