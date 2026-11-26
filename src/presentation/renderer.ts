@@ -10,7 +10,7 @@ import type { Settings } from "../storage/settings";
 import { composeEventPresentation } from "../domain/appearance";
 import { groupMergeCandidates } from "../domain/merge";
 import { isPositionedTimedEvent } from "../gcal/view-adapter";
-import { layoutDayColumnWidths } from "./day-layout";
+import { layoutDayColumn } from "./day-layout";
 
 interface OriginalStyle {
   value: string;
@@ -103,24 +103,32 @@ export class EventRenderer {
         ]),
       );
       if ([...nativeLefts.values()].some((left) => left === null)) continue;
-      // 統合した予定は、非表示にしたコピーを含むグループで最も左のコピーの位置に置く。
-      // 代表のコピーの位置のままだと、左側の非表示にしたコピーの分だけ空きができる。
+      // 統合した予定の左端は、グループで最も左のコピーの位置にする。
       const leftOf = (event: CalendarEvent): number => {
         const members = groupsByEvent.get(event.ref)?.members ?? [event];
         return Math.min(...members.map(({ ref }) => nativeLefts.get(ref) ?? Infinity));
       };
+      const bounds = ({ element }: { element: HTMLElement }) => ({
+        top: Number.parseFloat(element.style.top),
+        height: Number.parseFloat(element.style.height),
+      });
+      const hiddenBounds = column.filter(({ event }) => hiddenRefs.has(event.ref)).map(bounds);
       const visible = column
         .filter(({ event }) => !hiddenRefs.has(event.ref))
-        .map(({ element, event }) => ({
-          id: event.ref,
-          top: Number.parseFloat(element.style.top),
-          height: Number.parseFloat(element.style.height),
-          left: leftOf(event),
-        }));
-      for (const [ref, width] of layoutDayColumnWidths(visible)) {
-        const left = visible.find(({ id }) => id === ref)?.left ?? 0;
+        .map((entry) => {
+          const { top, height } = bounds(entry);
+          return {
+            id: entry.event.ref,
+            top,
+            height,
+            left: leftOf(entry.event),
+            affected: hiddenBounds.some(
+              (hidden) => hidden.top < top + height && top < hidden.top + hidden.height,
+            ),
+          };
+        });
+      for (const [ref, { left, width }] of layoutDayColumn(visible))
         geometryByRef.set(ref, { left: `${round(left)}%`, width: `${round(width)}%` });
-      }
     }
 
     const affectedRefs = new Set<string>();

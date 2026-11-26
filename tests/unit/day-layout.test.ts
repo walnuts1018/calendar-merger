@@ -1,41 +1,59 @@
 import { describe, expect, it } from "vitest";
 
-import { layoutDayColumnWidths } from "../../src/presentation/day-layout";
+import { layoutDayColumn } from "../../src/presentation/day-layout";
 
-describe("1日分の予定の幅", () => {
+function item(id: string, top: number, height: number, left: number, affected = false) {
+  return { id, top, height, left, affected };
+}
+
+describe("1日分の予定の配置", () => {
   // 以下の入力と期待値は、Google Calendarの週表示が実際に描画した配置から取得している。
   it("右に重なる予定がある予定は、その予定までの距離の1.7倍の幅にする", () => {
     const lefts = [0, 16.6667, 33.3333, 50, 66.6667, 83.3333];
-    const widths = layoutDayColumnWidths(
-      lefts.map((left, index) => ({
-        id: `e${index}`,
-        top: index < 2 ? 599 : 623,
-        height: 46,
-        left,
-      })),
+    const layout = layoutDayColumn(
+      lefts.map((left, index) => item(`e${index}`, index < 2 ? 599 : 623, 46, left)),
     );
     const expected = [28.3333, 28.3333, 28.3333, 28.3333, 28.3333, 16.6667];
-    expected.forEach((width, index) => expect(widths.get(`e${index}`)).toBeCloseTo(width, 2));
+    expected.forEach((width, index) =>
+      expect(layout.get(`e${index}`)?.width).toBeCloseTo(width, 2),
+    );
   });
 
   it("右に重なる予定がなければ右端まで広げる", () => {
-    const widths = layoutDayColumnWidths([
-      { id: "long", top: 815, height: 46, left: 0 },
-      { id: "short-before", top: 815, height: 22, left: 18.1818 },
-      { id: "after", top: 839, height: 22, left: 18.1818 },
+    const layout = layoutDayColumn([
+      item("long", 815, 46, 0),
+      item("short-before", 815, 22, 18.1818),
+      item("after", 839, 22, 18.1818),
     ]);
-    expect(widths.get("after")).toBeCloseTo(81.8182, 2);
+    expect(layout.get("after")?.width).toBeCloseTo(81.8182, 2);
   });
 
   it("長い予定は右隣の短い予定までの距離で幅を決める", () => {
-    const widths = layoutDayColumnWidths([
-      { id: "long", top: 503, height: 358, left: 20 },
-      { id: "a", top: 503, height: 22, left: 26.6667 },
-      { id: "b", top: 503, height: 22, left: 51.1111 },
-      { id: "c", top: 503, height: 22, left: 75.5556 },
+    const layout = layoutDayColumn([
+      item("long", 503, 358, 20),
+      item("a", 503, 22, 26.6667),
+      item("b", 503, 22, 51.1111),
+      item("c", 503, 22, 75.5556),
     ]);
-    expect(widths.get("long")).toBeCloseTo(11.3333, 2);
-    expect(widths.get("a")).toBeCloseTo(41.5556, 2);
-    expect(widths.get("c")).toBeCloseTo(24.4444, 2);
+    expect(layout.get("long")?.width).toBeCloseTo(11.3333, 2);
+    expect(layout.get("a")?.width).toBeCloseTo(41.5556, 2);
+    expect(layout.get("c")?.width).toBeCloseTo(24.4444, 2);
+  });
+
+  it("統合の影響を受けたまとまりは、空いたレーンを詰めて等間隔に並べる", () => {
+    const layout = layoutDayColumn([
+      item("a", 100, 40, 0, true),
+      item("b", 100, 40, 50, true),
+      item("c", 100, 40, 80, true),
+    ]);
+    expect(layout.get("a")?.left).toBeCloseTo(0, 2);
+    expect(layout.get("b")?.left).toBeCloseTo(33.3333, 2);
+    expect(layout.get("c")?.left).toBeCloseTo(66.6667, 2);
+    expect(layout.get("c")?.width).toBeCloseTo(33.3333, 2);
+  });
+
+  it("統合の影響を受けていないまとまりの左端は変えない", () => {
+    const layout = layoutDayColumn([item("a", 100, 40, 0), item("b", 100, 40, 50)]);
+    expect(layout.get("b")?.left).toBe(50);
   });
 });
