@@ -145,6 +145,7 @@ export class EventRenderer {
     for (const column of timedColumns.values())
       if (column.some(({ event }) => affectedRefs.has(event.ref)))
         for (const { event } of column) affectedRefs.add(event.ref);
+    this.backdropColors.clear();
     const affectedElements = new Set<HTMLElement>();
     for (const ref of affectedRefs) {
       const element = eventElements.get(ref);
@@ -225,6 +226,18 @@ export class EventRenderer {
    * Google Calendarが描画した元のインラインスタイルの値を返す。
    * 描画済みの要素には統合後の位置が上書きされているため、元の値は上書き前に保存したものを使う。
    */
+  private readonly backdropColors = new Map<Element, string>();
+
+  /** 同じ親要素の予定は背景色が同じため、親ごとに1回だけ祖先の背景色を合成する。 */
+  private backdropColor(element: HTMLElement): string {
+    const parent = element.parentElement;
+    const cached = parent ? this.backdropColors.get(parent) : undefined;
+    if (cached !== undefined) return cached;
+    const resolved = resolveBackdropColor(element);
+    if (parent) this.backdropColors.set(parent, resolved);
+    return resolved;
+  }
+
   private nativeStyle(element: HTMLElement, property: string): string {
     const original = this.originals.get(element)?.styles.get(property);
     const current = element.style.getPropertyValue(property);
@@ -263,15 +276,15 @@ export class EventRenderer {
     geometry: MergedGeometry | undefined,
     viewAdapter: CalendarViewAdapter | undefined,
   ): void {
+    // 元の文字色の取得は、直前の書き込みでスタイルの再計算を強制するため、
+    // 色を上書きする予定だけで行う。全予定で行うと、予定の数だけ再計算が走り、描画が数百ミリ秒以上遅くなる。
     this.write(element, "color", null, "important");
-    const nativeForeground =
-      element.ownerDocument.defaultView?.getComputedStyle(element).color ?? "";
     const foreground = hasAppearanceOverride
       ? readableForegroundColor(
-          nativeForeground,
+          element.ownerDocument.defaultView?.getComputedStyle(element).color ?? "",
           presentation.backgroundColor,
           presentation.backgroundOpacity,
-          resolveBackdropColor(element),
+          this.backdropColor(element),
           presentation.spotlightFactor,
         )
       : null;
