@@ -108,6 +108,7 @@ export class EventRenderer {
         const members = groupsByEvent.get(event.ref)?.members ?? [event];
         return Math.min(...members.map(({ ref }) => nativeLefts.get(ref) ?? Infinity));
       };
+      const columnWidth = column[0]?.element.offsetParent?.clientWidth || 100;
       const bounds = ({ element }: { element: HTMLElement }) => ({
         top: Number.parseFloat(element.style.top),
         height: Number.parseFloat(element.style.height),
@@ -122,12 +123,13 @@ export class EventRenderer {
             top,
             height,
             left: leftOf(entry.event),
+            order: entry.event.domOrder,
             affected: hiddenBounds.some(
               (hidden) => hidden.top < top + height && top < hidden.top + hidden.height,
             ),
           };
         });
-      for (const [ref, { left, width }] of layoutDayColumn(visible))
+      for (const [ref, { left, width }] of layoutDayColumn(visible, columnWidth))
         geometryByRef.set(ref, { left: `${round(left)}%`, width: `${round(width)}%` });
     }
 

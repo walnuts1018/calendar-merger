@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { layoutDayColumn } from "../../src/presentation/day-layout";
 
+let nextOrder = 0;
+
 function item(id: string, top: number, height: number, left: number, affected = false) {
-  return { id, top, height, left, affected };
+  return { id, top, height, left, order: nextOrder++, affected };
 }
 
 describe("1日分の予定の配置", () => {
@@ -40,16 +42,36 @@ describe("1日分の予定の配置", () => {
     expect(layout.get("c")?.width).toBeCloseTo(24.4444, 2);
   });
 
-  it("統合の影響を受けたまとまりは、空いたレーンを詰めて等間隔に並べる", () => {
+  it("統合の影響を受けたまとまりでも、同じ時間帯の予定はネイティブと同じ間隔と幅で並べる", () => {
+    const layout = layoutDayColumn(
+      Array.from({ length: 10 }, (_, index) => item(`e${index}`, 479, 10, index * 10, true)),
+    );
+    for (let index = 0; index < 10; index += 1) {
+      expect(layout.get(`e${index}`)?.left).toBeCloseTo(index * 10, 2);
+      expect(layout.get(`e${index}`)?.width).toBeCloseTo(index === 9 ? 10 : 17, 2);
+    }
+  });
+
+  it("長い予定が全体を連鎖させても、同時に重なる予定が少ない時間帯の予定は広く保つ", () => {
     const layout = layoutDayColumn([
-      item("a", 100, 40, 0, true),
-      item("b", 100, 40, 50, true),
-      item("c", 100, 40, 80, true),
+      item("long", 0, 1000, 0, true),
+      item("a1", 0, 100, 0, true),
+      item("a2", 0, 100, 0, true),
+      item("a3", 0, 100, 0, true),
+      item("b", 500, 100, 0, true),
     ]);
-    expect(layout.get("a")?.left).toBeCloseTo(0, 2);
-    expect(layout.get("b")?.left).toBeCloseTo(33.3333, 2);
-    expect(layout.get("c")?.left).toBeCloseTo(66.6667, 2);
-    expect(layout.get("c")?.width).toBeCloseTo(33.3333, 2);
+    expect(layout.get("a3")?.width).toBeCloseTo(25, 2);
+    expect(layout.get("b")?.left).toBeCloseTo(25, 2);
+    expect(layout.get("b")?.width).toBeCloseTo(75, 2);
+  });
+
+  it("レーンが十分に広いときは右隣の予定と重ねない", () => {
+    const layout = layoutDayColumn(
+      [item("a", 100, 40, 0, true), item("b", 100, 40, 50, true)],
+      240,
+    );
+    expect(layout.get("a")?.width).toBeCloseTo(50, 2);
+    expect(layout.get("b")?.left).toBeCloseTo(50, 2);
   });
 
   it("統合の影響を受けていないまとまりの左端は変えない", () => {
