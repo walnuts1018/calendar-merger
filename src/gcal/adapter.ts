@@ -150,7 +150,7 @@ export class GoogleCalendarDomAdapter {
         key,
         label,
         confidence,
-        ownership: this.calendarOwnershipFor(key, section, row),
+        ownership: this.calendarOwnershipFor(key, row),
         visible: this.isCalendarVisible(control),
         ...(nativeColor ? { nativeColor } : {}),
       };
@@ -470,8 +470,6 @@ export class GoogleCalendarDomAdapter {
     return this.accountEmail ? `calendar:${this.accountEmail}` : null;
   }
 
-  private accountSection: string | null = null;
-
   /** サイドバーに行がないカレンダーは、アカウント自身のカレンダー以外を他人のカレンダーとして扱う。 */
   private derivedCalendarOwnership(key: string): CalendarOwnership {
     const account = this.accountCalendarKey();
@@ -480,20 +478,17 @@ export class GoogleCalendarDomAdapter {
   }
 
   /**
-   * サイドバーでアカウント自身のカレンダーと同じ区分(「マイカレンダー」など)にあるカレンダーを、自分のカレンダーとして扱う。
-   * 他人の予定を自分の予定と見分けて表示するために、区分の名前ではなくアカウント自身のカレンダーの区分と比べる。
-   * これにより、サイドバーの表示言語に依存しない。
+   * アカウント自身のカレンダーだけを自分のカレンダーとして扱う。
+   * 自分が参加者に入っている予定は、他のカレンダー(「マイカレンダー」の共有カレンダーを含む)で作られていても、
+   * アカウント自身のカレンダーにもコピーが表示される。参加していない予定にはこのコピーがないため、
+   * アカウント自身のカレンダーのコピーがあるかどうかで、自分が参加している予定かどうかを判定できる。
    */
-  private calendarOwnershipFor(key: string, section: string, row: Element): CalendarOwnership {
+  private calendarOwnershipFor(key: string, row: Element): CalendarOwnership {
     const account = this.accountCalendarKey();
     if (account === null) return calendarOwnership(row);
-    if (key === account) {
-      this.accountSection = section;
-      return "mine";
-    }
+    if (key === account) return "mine";
     const declared = calendarOwnership(row);
-    if (declared !== "unknown") return declared;
-    return section === this.accountSection ? "mine" : "other";
+    return declared === "unknown" || declared === "mine" ? "other" : declared;
   }
 
   private isCalendarVisible(control: Element): boolean {
