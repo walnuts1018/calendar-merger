@@ -307,6 +307,19 @@ export class EventRenderer {
     // Spotlightで目立たなくする度合いと、他人の予定を目立たなくする度合いは、強い方を採用する。
     const opacity = Math.min(presentation.spotlightFactor, presentation.ownershipFactor);
     this.write(element, "opacity", opacity < 1 ? String(opacity) : null, "important");
+    // 他人の予定を半透明にすると、重なった箇所で下の予定が透けて見える。
+    // 自分の予定をGoogle Calendarが付けたz-indexより前面に出し、自分の予定が他人の予定に隠れたり透けたりしないようにする。
+    this.write(
+      element,
+      "z-index",
+      presentation.bringToFront
+        ? String(
+            (Number.parseInt(this.nativeStyle(element, "z-index"), 10) || 5) +
+              foregroundZIndexOffset,
+          )
+        : null,
+      "important",
+    );
     this.write(element, "visibility", presentation.hiddenByMerge ? "hidden" : null, "important");
     this.write(element, "pointer-events", presentation.hiddenByMerge ? "none" : null, "important");
     if (geometry) {
@@ -562,6 +575,9 @@ function relativeLuminance(color: ParsedColor): number {
   });
   return 0.2126 * (channels[0] ?? 0) + 0.7152 * (channels[1] ?? 0) + 0.0722 * (channels[2] ?? 0);
 }
+
+/** 自分の予定のz-indexに加える値。Google Calendarが付ける列ごとのz-index(5〜数十)を十分に上回る値にしている。 */
+const foregroundZIndexOffset = 100;
 
 function round(value: number): number {
   return Math.round(value * 10000) / 10000;

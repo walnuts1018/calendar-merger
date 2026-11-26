@@ -61,6 +61,8 @@ export interface EventPresentation {
   spotlightFactor: number;
   /** 自分のカレンダー以外の予定を目立たなくするための不透明度 */
   ownershipFactor: number;
+  /** 自分のカレンダーの予定を、重なる他の予定より前面に表示するかどうか */
+  bringToFront: boolean;
   hiddenByMerge: boolean;
   mergedCalendarColors: string[];
   mergedCount: number;

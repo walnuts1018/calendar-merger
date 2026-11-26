@@ -537,6 +537,7 @@ describe("表示合成", () => {
       backgroundOpacity: 0.4,
       spotlightFactor: 1,
       ownershipFactor: 1,
+      bringToFront: true,
       hiddenByMerge: true,
       mergedCalendarColors: ["#123456", "#abcdef"],
       mergedCount: 2,

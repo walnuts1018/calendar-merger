@@ -472,19 +472,28 @@ export class GoogleCalendarDomAdapter {
 
   private accountSection: string | null = null;
 
+  /** サイドバーに行がないカレンダーは、アカウント自身のカレンダー以外を他人のカレンダーとして扱う。 */
+  private derivedCalendarOwnership(key: string): CalendarOwnership {
+    const account = this.accountCalendarKey();
+    if (account === null) return "unknown";
+    return key === account ? "mine" : "other";
+  }
+
   /**
    * サイドバーでアカウント自身のカレンダーと同じ区分(「マイカレンダー」など)にあるカレンダーを、自分のカレンダーとして扱う。
    * 他人の予定を自分の予定と見分けて表示するために、区分の名前ではなくアカウント自身のカレンダーの区分と比べる。
    * これにより、サイドバーの表示言語に依存しない。
    */
   private calendarOwnershipFor(key: string, section: string, row: Element): CalendarOwnership {
-    if (key === this.accountCalendarKey()) {
+    const account = this.accountCalendarKey();
+    if (account === null) return calendarOwnership(row);
+    if (key === account) {
       this.accountSection = section;
       return "mine";
     }
     const declared = calendarOwnership(row);
     if (declared !== "unknown") return declared;
-    return this.accountSection !== null && section === this.accountSection ? "mine" : "other";
+    return section === this.accountSection ? "mine" : "other";
   }
 
   private isCalendarVisible(control: Element): boolean {
@@ -518,8 +527,7 @@ export class GoogleCalendarDomAdapter {
         key: `calendar:${decodedCalendarId}`,
         label: decodedCalendarId,
         confidence: "strong",
-        ownership:
-          this.accountCalendarKey() === `calendar:${decodedCalendarId}` ? "mine" : "unknown",
+        ownership: this.derivedCalendarOwnership(`calendar:${decodedCalendarId}`),
         visible: true,
         ...(nativeColor ? { nativeColor } : {}),
       };
