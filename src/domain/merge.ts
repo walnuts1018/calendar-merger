@@ -45,8 +45,9 @@ export function chooseCanonicalEvent(events: readonly CalendarEvent[]): Calendar
     if (
       rankDelta < 0 ||
       (rankDelta === 0 &&
-        (event.domOrder < canonical.domOrder ||
-          (event.domOrder === canonical.domOrder && event.ref.localeCompare(canonical.ref) < 0)))
+        (event.calendarKey.localeCompare(canonical.calendarKey) < 0 ||
+          (event.calendarKey === canonical.calendarKey &&
+            event.ref.localeCompare(canonical.ref) < 0)))
     ) {
       canonical = event;
     }

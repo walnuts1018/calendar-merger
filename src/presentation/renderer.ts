@@ -9,6 +9,8 @@ import type { Settings } from "../storage/settings";
 
 import { composeEventPresentation } from "../domain/appearance";
 import { groupMergeCandidates } from "../domain/merge";
+import { isPositionedTimedEvent } from "../gcal/view-adapter";
+import { layoutDayColumn } from "./day-layout";
 
 interface OriginalStyle {
   value: string;
@@ -85,6 +87,29 @@ export class EventRenderer {
     for (const group of mergeGroups)
       for (const member of group.members) groupsByEvent.set(member.ref, group);
 
+    const hiddenRefs = new Set(
+      mergeGroups.flatMap((group) =>
+        group.members.filter(({ ref }) => ref !== group.canonical.ref).map(({ ref }) => ref),
+      ),
+    );
+    const timedColumns = this.timedColumns(events);
+    const geometryByRef = new Map(geometryByCanonical);
+    for (const column of timedColumns.values()) {
+      if (!column.some(({ event }) => hiddenRefs.has(event.ref))) continue;
+      const layout = layoutDayColumn(
+        column
+          .filter(({ event }) => !hiddenRefs.has(event.ref))
+          .map(({ element, event }) => ({
+            id: event.ref,
+            top: Number.parseFloat(element.style.top),
+            height: Number.parseFloat(element.style.height),
+            order: event.domOrder,
+          })),
+      );
+      for (const [ref, { left, width }] of layout)
+        geometryByRef.set(ref, { left: `${round(left)}%`, width: `${round(width)}%` });
+    }
+
     const affectedRefs = new Set<string>();
     if (!changedElements) {
       for (const event of events.values()) affectedRefs.add(event.ref);
@@ -103,6 +128,10 @@ export class EventRenderer {
         for (const member of groupsByEvent.get(ref)?.members ?? []) affectedRefs.add(member.ref);
       }
     }
+    // 日の列の再配置は列内の全予定の位置に影響するため、列内の他の予定も再描画する。
+    for (const column of timedColumns.values())
+      if (column.some(({ event }) => affectedRefs.has(event.ref)))
+        for (const { event } of column) affectedRefs.add(event.ref);
     const affectedElements = new Set<HTMLElement>();
     for (const ref of affectedRefs) {
       const element = eventElements.get(ref);
@@ -142,7 +171,7 @@ export class EventRenderer {
         presentation,
         preferences.get((group?.canonical ?? event).calendarKey)?.color !== undefined ||
           (preferences.get((group?.canonical ?? event).calendarKey)?.opacity ?? 1) !== 1,
-        geometryByCanonical.get(event.ref),
+        geometryByRef.get(event.ref),
         viewAdapter,
       );
       this.rememberStyle(element);
@@ -158,6 +187,25 @@ export class EventRenderer {
       }
     this.previousEventsByElement = new Map(events);
     this.previousGroupsByEvent = groupsByEvent;
+  }
+
+  /**
+   * 週表示と日表示の時間指定の予定を、日の列ごとにまとめる。
+   * 列内の予定は同じ縦軸を共有し、互いの重なりで横位置が決まる。
+   */
+  private timedColumns(
+    events: ReadonlyMap<HTMLElement, CalendarEvent>,
+  ): Map<Element, Array<{ element: HTMLElement; event: CalendarEvent }>> {
+    const columns = new Map<Element, Array<{ element: HTMLElement; event: CalendarEvent }>>();
+    for (const [element, event] of events) {
+      if ((event.view !== "week" && event.view !== "day") || event.allDay) continue;
+      const cell = element.closest('[role="gridcell"]');
+      if (!cell || !isPositionedTimedEvent(element)) continue;
+      const column = columns.get(cell);
+      if (column) column.push({ element, event });
+      else columns.set(cell, [{ element, event }]);
+    }
+    return columns;
   }
 
   restoreAll(): void {
@@ -470,4 +518,8 @@ function relativeLuminance(color: ParsedColor): number {
     return linear <= 0.04045 ? linear / 12.92 : ((linear + 0.055) / 1.055) ** 2.4;
   });
   return 0.2126 * (channels[0] ?? 0) + 0.7152 * (channels[1] ?? 0) + 0.0722 * (channels[2] ?? 0);
+}
+
+function round(value: number): number {
+  return Math.round(value * 10000) / 10000;
 }

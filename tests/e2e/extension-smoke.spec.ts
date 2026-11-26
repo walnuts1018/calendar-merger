@@ -65,8 +65,8 @@ test("production extensionをChromiumに読み込んで週表示のtest予定を
         ),
       )
       .toBe(1);
-    await expect(eventElements.first()).toHaveAttribute("style", /top: 1055px !important/);
-    await expect(eventElements.first()).toHaveAttribute("style", /height: 48px !important/);
+    await expect(eventElements.first()).toHaveAttribute("style", /left: 0% !important/);
+    await expect(eventElements.first()).toHaveAttribute("style", /width: 100% !important/);
 
     await page
       .locator('[role="list"][aria-label="My calendars"]')

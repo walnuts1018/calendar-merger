@@ -411,6 +411,15 @@ function eventIdentityConfidence(element: Element): CalendarEvent["eventConfiden
   return "weak";
 }
 
+/** 日の列の中でtopとheightがpx指定された、時間指定の予定の要素かどうかを返す。 */
+export function isPositionedTimedEvent(element: HTMLElement): boolean {
+  return (
+    element.closest('[role="gridcell"]') !== null &&
+    pixelValue(element.style.top) !== null &&
+    pixelValue(element.style.height) !== null
+  );
+}
+
 function mergedGeometry(
   members: readonly CalendarEvent[],
   eventElements: ReadonlyMap<string, HTMLElement>,
@@ -418,6 +427,14 @@ function mergedGeometry(
 ): GeometryAssessment {
   const elements = members.map((member) => eventElements.get(member.ref));
   if (elements.some((element) => !element)) return { safe: false };
+  // 週表示と日表示の時間指定の予定は、非表示にするコピーを除いた日全体を再配置するため、
+  // 統合したグループ単体の位置は計算しない。
+  if (
+    (view === "week" || view === "day") &&
+    members.every((member) => !member.allDay) &&
+    elements.every((element) => element && isPositionedTimedEvent(element))
+  )
+    return { safe: true };
   const presentElements = elements.filter((element) => element !== undefined);
   const firstElement = presentElements[0];
   if (!firstElement) return { safe: false };

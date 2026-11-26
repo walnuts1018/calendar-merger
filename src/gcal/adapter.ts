@@ -1,6 +1,7 @@
 import type {
   AdapterCapabilities,
   CalendarEvent,
+  CalendarOwnership,
   CalendarSnapshot,
   CalendarView,
 } from "../domain/model";
@@ -149,7 +150,7 @@ export class GoogleCalendarDomAdapter {
         key,
         label,
         confidence,
-        ownership: calendarOwnership(row),
+        ownership: this.calendarOwnershipFor(key, row),
         visible: this.isCalendarVisible(control),
         ...(nativeColor ? { nativeColor } : {}),
       };
@@ -446,6 +447,35 @@ export class GoogleCalendarDomAdapter {
     );
   }
 
+  private accountEmail: string | null = null;
+
+  /**
+   * 統合した予定は代表に選んだコピーの見た目(出欠状態による塗りつぶしと枠のみの区別など)を引き継ぐ。
+   * 代表がDOM順などで変わると同じ予定の見た目が表示のたびに変わるため、
+   * ログイン中のアカウント自身のカレンダーを代表として優先する。
+   * アカウントのメールアドレスはヘッダーのアカウントボタンの`aria-label`から取得する。
+   */
+  private accountCalendarKey(): string | null {
+    if (!this.accountEmail) {
+      for (const element of this.document.querySelectorAll("[aria-label*='@']")) {
+        const email = /\(([^()\s]+@[^()\s]+)\)/u.exec(
+          element.getAttribute("aria-label") ?? "",
+        )?.[1];
+        if (email) {
+          this.accountEmail = email;
+          break;
+        }
+      }
+    }
+    return this.accountEmail ? `calendar:${this.accountEmail}` : null;
+  }
+
+  private calendarOwnershipFor(key: string, row: Element): CalendarOwnership {
+    if (key === this.accountCalendarKey()) return "mine";
+    const declared = calendarOwnership(row);
+    return declared === "unknown" ? "other" : declared;
+  }
+
   private isCalendarVisible(control: Element): boolean {
     if (control.tagName === "INPUT") return (control as HTMLInputElement).checked;
     return control.getAttribute("aria-checked") === "true";
@@ -477,7 +507,8 @@ export class GoogleCalendarDomAdapter {
         key: `calendar:${decodedCalendarId}`,
         label: decodedCalendarId,
         confidence: "strong",
-        ownership: "unknown",
+        ownership:
+          this.accountCalendarKey() === `calendar:${decodedCalendarId}` ? "mine" : "unknown",
         visible: true,
         ...(nativeColor ? { nativeColor } : {}),
       };
