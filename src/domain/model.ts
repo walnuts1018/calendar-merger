@@ -59,7 +59,7 @@ export interface EventPresentation {
   backgroundColor: string;
   backgroundOpacity: number;
   spotlightFactor: number;
-  /** 自分のカレンダー以外の予定を目立たなくするための彩度の倍率 */
+  /** 自分のカレンダー以外の予定を目立たなくするための不透明度 */
   ownershipFactor: number;
   hiddenByMerge: boolean;
   mergedCalendarColors: string[];

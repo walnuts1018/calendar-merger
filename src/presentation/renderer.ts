@@ -295,7 +295,7 @@ export class EventRenderer {
           presentation.backgroundColor,
           presentation.backgroundOpacity,
           this.backdropColor(element),
-          presentation.spotlightFactor,
+          Math.min(presentation.spotlightFactor, presentation.ownershipFactor),
         )
       : null;
     this.write(element, "color", foreground, "important");
@@ -304,22 +304,9 @@ export class EventRenderer {
       ? toRgba(presentation.backgroundColor, presentation.backgroundOpacity)
       : null;
     this.write(element, "background-color", color, "important");
-    this.write(
-      element,
-      "opacity",
-      presentation.spotlightFactor < 1 ? String(presentation.spotlightFactor) : null,
-      "important",
-    );
-    // 他人の予定は、不透明度ではなく彩度で目立たなくする。
-    // 不透明度を下げると、予定が重なる箇所で下の予定が透けて文字が読みにくくなる。
-    this.write(
-      element,
-      "filter",
-      presentation.ownershipFactor < 1
-        ? `saturate(${presentation.ownershipFactor}) brightness(1.08)`
-        : null,
-      "important",
-    );
+    // Spotlightで目立たなくする度合いと、他人の予定を目立たなくする度合いは、強い方を採用する。
+    const opacity = Math.min(presentation.spotlightFactor, presentation.ownershipFactor);
+    this.write(element, "opacity", opacity < 1 ? String(opacity) : null, "important");
     this.write(element, "visibility", presentation.hiddenByMerge ? "hidden" : null, "important");
     this.write(element, "pointer-events", presentation.hiddenByMerge ? "none" : null, "important");
     if (geometry) {
